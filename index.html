@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101116">
+<title>MAREDITOR — Video Editor</title>
+<style>
+:root{color-scheme:dark;--bg:#101116;--panel:#191b23;--panel2:#222530;--line:#303442;--txt:#f4f5f8;--muted:#a4a9b8;--accent:#8b6cff;--good:#50d6a0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px system-ui,-apple-system,Segoe UI,sans-serif}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 15px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#101116ed;z-index:5}
+.logo{font-weight:900;letter-spacing:1.5px;font-size:18px}.logo span{color:var(--accent)}
+button,.filebtn{border:0;border-radius:10px;padding:10px 13px;background:var(--panel2);color:var(--txt);font-weight:650;cursor:pointer}
+button.primary{background:var(--accent);color:white}button:disabled{opacity:.45;cursor:not-allowed}
+main{max-width:1100px;margin:auto;padding:14px;display:grid;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:13px}
+.preview-wrap{background:#08090c;border-radius:12px;min-height:190px;display:grid;place-items:center;overflow:hidden;position:relative}
+video{display:block;width:100%;max-height:52vh;background:#08090c}
+.empty{color:var(--muted);text-align:center;padding:35px 12px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+input[type=number],input[type=text]{width:100%;background:#101218;color:var(--txt);border:1px solid var(--line);padding:10px;border-radius:9px;min-width:0}
+input[type=file]{display:none}
+h2{font-size:14px;margin:0 0 11px}
+.range-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hint{font-size:12px;color:var(--muted);line-height:1.5}
+.status{font-size:12px;color:var(--good);min-height:18px;margin-top:8px}
+.progress{height:6px;background:#303442;border-radius:9px;overflow:hidden;margin-top:8px;display:none}.progress i{display:block;height:100%;width:0;background:var(--accent)}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:12px 0 28px}
+@media(min-width:760px){main{grid-template-columns:1.4fr 1fr;align-items:start}.editor{grid-column:1}.tools{grid-column:2;grid-row:1 / span 2}.timeline{grid-column:1}.preview-wrap{min-height:330px}}
+</style>
+</head>
+<body>
+<header><div class="logo">MAR<span>EDITOR</span></div><button id="exportTop" class="primary" disabled>Export MP4</button></header>
+<main>
+<section class="card editor">
+<h2>Preview</h2>
+<div class="preview-wrap" id="previewWrap"><div class="empty" id="empty">Pilih video untuk mulai mengedit.<br><small>Video diproses di perangkat kamu.</small></div><video id="video" controls playsinline hidden></video></div>
+<div class="toolbar">
+<label class="filebtn" for="videoFile">＋ Import video</label><input id="videoFile" type="file" accept="video/*">
+<button id="playBtn" disabled>▶ / ❚❚</button><button id="resetBtn" disabled>Reset</button>
+</div>
+<div class="status" id="fileInfo"></div>
+</section>
+<section class="card tools">
+<h2>Pengaturan edit</h2>
+<div class="range-row">
+<div><label for="start">Mulai (detik)</label><input id="start" type="number" min="0" step=".1" value="0"></div>
+<div><label for="end">Selesai (detik)</label><input id="end" type="number" min="0" step=".1" value="0"></div>
+</div>
+<p class="hint">Atur waktu mulai dan selesai untuk memotong bagian video. Nilai selesai otomatis diisi sesuai durasi video.</p>
+<div style="margin-top:14px"><label for="overlay">Teks overlay (opsional)</label><input id="overlay" type="text" maxlength="80" placeholder="Tulis teks di video"></div>
+<div style="margin-top:10px"><label for="fontsize">Ukuran teks</label><input id="fontsize" type="number" min="12" max="100" value="36"></div>
+<div class="toolbar"><button id="exportBtn" class="primary" disabled>Export MP4</button></div>
+<div class="progress" id="progress"><i id="bar"></i></div><div class="status" id="status"></div>
+<p class="hint">Export menggunakan FFmpeg WebAssembly. Proses bisa berat dan membutuhkan ruang kosong yang cukup, terutama untuk video panjang. Jangan tutup tab saat export.</p>
+</section>
+<section class="card timeline">
+<h2>Timeline sederhana</h2>
+<div class="hint" id="timelineInfo">Belum ada video. Import video untuk melihat durasi.</div>
+<input id="seek" type="range" min="0" max="100" value="0" style="width:100%;margin-top:12px" disabled>
+<div class="hint">Geser untuk mencari posisi video. Versi awal ini menyediakan trim dan teks overlay; fitur multi-track, transisi, serta penyimpanan proyek akan dikembangkan berikutnya.</div>
+</section>
+</main>
+<footer>MAREDITOR • Editor video berbasis browser • Simpan hasil export ke perangkat</footer>
+<script type="module">
+const $=id=>document.getElementById(id);
+let file=null, objectUrl=null, duration=0, ffmpeg=null, ffmpegReady=false;
+const video=$('video');
+function setStatus(msg){$('status').textContent=msg}
+function setBusy(b){$('exportBtn').disabled=b||!file;$('exportTop').disabled=b||!file;$('progress').style.display=b?'block':'none'}
+$('videoFile').addEventListener('change',e=>{
+ const f=e.target.files?.[0]; if(!f)return;
+ file=f;if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);
+ video.src=objectUrl;video.hidden=false;$('empty').hidden=true;
+ video.onloadedmetadata=()=>{duration=video.duration;$('start').value=0;$('end').value=duration.toFixed(1);$('end').max=duration;$('start').max=duration;
+ $('fileInfo').textContent=`${f.name} • ${(f.size/1024/1024).toFixed(1)} MB`;
+ $('timelineInfo').textContent=`Durasi ${duration.toFixed(1)} detik • ${(video.videoWidth)}×${video.videoHeight}`;
+ $('seek').disabled=false;$('seek').max=duration;$('playBtn').disabled=false;$('resetBtn').disabled=false;$('exportBtn').disabled=false;$('exportTop').disabled=false;
+ };
+ setStatus('');
+});
+$('playBtn').onclick=()=>video.paused?video.play():video.pause();
+$('resetBtn').onclick=()=>{video.currentTime=0;$('start').value=0;$('end').value=duration.toFixed(1);$('overlay').value='';setStatus('Pengaturan direset.')};
+video.addEventListener('timeupdate',()=>{$('seek').value=video.currentTime});
+$('seek').oninput=()=>{video.currentTime=Number($('seek').value)};
+async function getFFmpeg(){
+ if(ffmpegReady)return ffmpeg;
+ setStatus('Memuat mesin export FFmpeg… koneksi internet diperlukan.');
+ const {FFmpeg}=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js');
+ const {toBlobURL}=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js');
+ ffmpeg=new FFmpeg();
+ ffmpeg.on('progress',({progress})=>{$('bar').style.width=Math.max(0,Math.min(100,progress*100))+'%'});
+ const core='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
+ await ffmpeg.load({coreURL:await toBlobURL(core+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(core+'/ffmpeg-core.wasm','application/wasm')});
+ ffmpegReady=true;return ffmpeg;
+}
+async function exportVideo(){
+ if(!file)return;
+ const start=Math.max(0,Number($('start').value)||0), end=Math.min(duration,Number($('end').value)||duration);
+ if(end<=start){setStatus('Waktu selesai harus lebih besar dari waktu mulai.');return}
+ if(end-start>600){setStatus('Untuk menjaga kestabilan di Android, versi awal membatasi potongan maksimal 10 menit.');return}
+ setBusy(true);$('bar').style.width='0%';
+ try{
+  const ff=await getFFmpeg();setStatus('Menyiapkan video…');
+  const ext=(file.name.split('.').pop()||'mp4').replace(/[^a-z0-9]/gi,'')||'mp4';
+  const input='input.'+ext, output='mareditor-export.mp4';
+  await ff.writeFile(input,new Uint8Array(await file.arrayBuffer()));
+  const args=['-ss',String(start),'-i',input,'-t',String(end-start)];
+  const caption=$('overlay').value.trim();
+  if(caption){
+   const escaped=caption.replace(/\\/g,'\\\\').replace(/:/g,'\\:').replace(/'/g,"\\'").replace(/%/g,'\\%');
+   const size=Math.max(12,Math.min(100,Number($('fontsize').value)||36));
+   args.push('-vf',`drawtext=text='${escaped}':fontcolor=white:fontsize=${size}:borderw=2:bordercolor=black:x=(w-text_w)/2:y=h-text_h-40`);
+  }
+  args.push('-c:v','libx264','-preset','ultrafast','-crf','26','-c:a','aac','-b:a','128k','-movflags','+faststart',output);
+  setStatus('Sedang export. Biarkan halaman tetap terbuka…');
+  await ff.exec(args);
+  const data=await ff.readFile(output);
+  const blob=new Blob([data.buffer],{type:'video/mp4'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='MAREDITOR-'+Date.now()+'.mp4';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  setStatus('Selesai! File MP4 sudah disiapkan untuk disimpan.');
+  await ff.deleteFile(input);await ff.deleteFile(output);
+ }catch(err){console.error(err);setStatus('Export gagal: '+(err?.message||'terjadi kesalahan')+'. Coba video lebih pendek atau ukuran lebih kecil.')}
+ finally{setBusy(false)}
+}
+$('exportBtn').onclick=exportVideo;$('exportTop').onclick=exportVideo;
+</script>
+</body></html>
