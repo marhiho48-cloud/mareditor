@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101116">
+  <meta name="description" content="MAREDITOR Studio — editor video multi-POV berbasis browser">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%238b6cff%22/%3E%3Cpath d=%22M12 48V16h8l12 17 12-17h8v32h-9V30L32 44 21 30v18z%22 fill=%22white%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="main.css">
+  <title>MAREDITOR Studio</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">M</span><b>MAREDITOR</b><small>STUDIO</small></div>
+    <input id="projectName" value="Proyek MAREDITOR" aria-label="Nama proyek" maxlength="80">
+    <span id="saveStatus" class="save-status">Belum disimpan</span>
+    <div class="top-actions">
+      <button id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+      <button id="newProjectBtn" class="quiet">Baru</button>
+      <button id="saveBtn" class="quiet">Simpan</button>
+      <button id="openProjectBtn" class="quiet">Buka</button>
+      <button id="backupBtn" class="quiet desktop-action">Backup</button>
+      <button id="importProjectBtn" class="quiet desktop-action">Import JSON</button>
+      <button id="exportBtn" class="primary">Export</button>
+      <button id="mobileMoreBtn" class="mobile-more" aria-label="Menu proyek">⋯</button>
+      <div id="mobileMoreMenu" class="mobile-more-menu hidden"><button id="mobileNewProjectBtn">Proyek baru</button><button id="mobileSaveBtn">Simpan proyek</button><button id="mobileOpenBtn">Buka proyek</button><button id="mobileUndoBtn">Undo</button><button id="mobileRedoBtn">Redo</button><button id="mobileBackupBtn">Backup JSON</button><button id="mobileImportBtn">Import JSON</button></div>
+    </div>
+    <input id="projectFileInput" type="file" accept=".json,application/json" hidden>
+    <input id="relinkInput" type="file" accept="video/*,audio/*,.mp4,.m4v,.mov,.webm,.mkv,.avi,.3gp,.mpeg,.mpg,.ogv,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.amr,.wma" multiple hidden>
+  </header>
+
+  <main class="app">
+    <section class="workarea">
+      <aside class="media-panel panel">
+        <div class="panel-head"><b>Media</b><button id="addMediaBtn" class="primary small" title="Import video atau audio" aria-label="Import video atau audio">＋ Import</button></div>
+        <input id="fileInput" type="file" accept="video/*,audio/*,.mp4,.m4v,.mov,.webm,.mkv,.avi,.3gp,.mpeg,.mpg,.ogv,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.amr,.wma" multiple hidden>
+        <div class="media-toolbar"><span>FILE PROYEK</span><span id="mediaCount">0 file</span></div>
+        <div id="mediaList" class="media-list"><div class="empty">Import video atau audio untuk mulai.</div></div>
+        <div class="panel-foot"><span>File sumber tetap berada di perangkat. Proyek tersimpan di browser ini.</span><button id="relinkMediaBtn" class="small full hidden" type="button">Tautkan media yang hilang</button></div>
+      </aside>
+
+      <section class="center-panel">
+        <div class="preview-head">
+          <div><b>Preview</b><span id="previewStatus">16:9 · 1920 × 1080</span></div>
+          <div class="preview-actions">
+            <button id="autoLayoutBtn" class="quiet small">Susun otomatis</button>
+            <button id="fitBtn" class="quiet small">Fit</button>
+            <button id="inspectorToggle" class="quiet small">Adjust</button>
+            <button id="fullscreenBtn" class="quiet small" title="Layar penuh">⛶</button>
+          </div>
+        </div>
+        <div class="stage-wrap" id="stageWrap">
+          <div class="stage" id="stage">
+            <canvas id="preview" width="1920" height="1080" aria-label="Preview video 16 banding 9"></canvas>
+            <div id="smartGuides" class="smart-guides" aria-hidden="true"><i class="guide-v"></i><i class="guide-h"></i><b class="guide-cross">＋</b></div>
+            <div id="selectionBox" class="selection-box hidden">
+              <i class="handle tl" data-handle="tl"></i><i class="handle tr" data-handle="tr"></i>
+              <i class="handle bl" data-handle="bl"></i><i class="handle br" data-handle="br"></i>
+              <span class="selection-tag">SELECTED</span>
+            </div>
+            <div id="cropBox" class="crop-box hidden">
+              <i class="crop-handle crop-tl" data-edge="tl"></i><i class="crop-handle crop-tr" data-edge="tr"></i>
+              <i class="crop-handle crop-bl" data-edge="bl"></i><i class="crop-handle crop-br" data-edge="br"></i>
+              <i class="crop-handle crop-top" data-edge="top"></i><i class="crop-handle crop-right" data-edge="right"></i>
+              <i class="crop-handle crop-bottom" data-edge="bottom"></i><i class="crop-handle crop-left" data-edge="left"></i>
+            </div>
+          </div>
+        </div>
+        <div class="transport">
+          <button id="toStartBtn" title="Ke awal">|◀</button>
+          <button id="playBtn" class="play" title="Play / Pause (Space)">▶</button>
+          <button id="toEndBtn" title="Ke akhir">▶|</button>
+          <span id="timeReadout">00:00.00 / 00:00.00</span>
+          <span class="transport-spacer"></span>
+          <button id="addTextBtn">＋ Teks</button>
+          <button id="deleteBtn" class="danger-quiet">Hapus</button>
+        </div>
+      </section>
+
+      <aside class="inspector panel" id="inspectorPanel">
+        <div class="panel-head"><b>Pengaturan</b><span id="selectedLabel">Tidak ada pilihan</span></div>
+        <div id="inspectorContent" class="inspector-content"><div class="empty">Pilih POV atau klip di timeline.</div></div>
+      </aside>
+    </section>
+
+    <section class="timeline-panel panel">
+      <div class="timeline-toolbar">
+        <b>Timeline</b>
+        <button id="splitBtn">✂ Split</button>
+        <button id="duplicateBtn">Duplikat</button>
+        <button id="deleteClipBtn" class="danger-quiet">Hapus klip</button>
+        <span class="toolbar-spacer"></span>
+        <button id="zoomOutBtn" aria-label="Perkecil timeline">−</button>
+        <input id="timelineZoom" type="range" min="18" max="180" value="58" aria-label="Zoom timeline">
+        <button id="zoomInBtn" aria-label="Perbesar timeline">＋</button>
+        <span id="durationLabel">00:00</span>
+      </div>
+      <div class="timeline-scroll" id="timelineScroll">
+        <div id="timelineInner" class="timeline-inner">
+          <div class="ruler" id="ruler"></div>
+          <div id="tracks"></div>
+          <div id="playhead" class="playhead"><i></i></div>
+        </div>
+      </div>
+      <div class="timeline-foot"><span>Geser klip untuk memindahkan · Tarik tepi klip untuk trim · Ketuk penggaris untuk seek</span><span id="timelineHint">Snap waktu aktif</span></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="projectsDialog">
+    <div class="dialog-card">
+      <div class="dialog-head"><b>Buka proyek tersimpan</b><button id="closeProjectsBtn" class="quiet">✕</button></div>
+      <div id="savedProjectsList" class="saved-projects-list"><div class="empty">Belum ada proyek tersimpan.</div></div>
+      <p class="dialog-note">Proyek yang disimpan di sini hanya tersedia pada browser dan perangkat ini.</p>
+    </div>
+  </dialog>
+
+  <dialog id="exportDialog">
+    <div class="dialog-card export-card">
+      <div class="dialog-head"><b>Export video</b><button id="closeExportBtn" class="quiet">✕</button></div>
+      <p class="dialog-copy">Komposisi tetap 1920 × 1080 · 16:9. Semua klip aktif dirender ke satu video.</p>
+      <label>Frame rate
+        <select id="exportFps"><option value="30">30 FPS</option><option value="25">25 FPS</option><option value="60">60 FPS</option></select>
+      </label>
+      <label>Format
+        <select id="exportFormat"><option value="mp4">MP4 · H.264 + AAC (utama)</option><option value="webm">WebM · VP8/VP9 + Opus</option></select>
+      </label>
+      <div id="exportProgress" class="progress hidden"><div id="progressBar"></div></div>
+      <p id="exportMessage" class="dialog-note">Export berjalan secara real-time. Jangan pindah tab atau mengunci layar. MP4 mungkin memerlukan konversi WebAssembly dan memori tambahan.</p>
+      <button id="startExportBtn" class="primary full">Mulai Export</button>
+    </div>
+  </dialog>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
